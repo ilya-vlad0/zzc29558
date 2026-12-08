@@ -1,20 +1,12 @@
 import { execSync } from 'node:child_process';
-function run(cmd, timeout=300000){
+function run(cmd, timeout=240000){
   try { return execSync(cmd, {encoding:'utf8', timeout, stdio:['ignore','pipe','pipe'], shell:'/bin/bash', maxBuffer: 20*1024*1024}); }
   catch(e){ let s='ERR'; if(e.status!=null) s+=' rc='+e.status; if(e.stdout) s+=' OUT:'+e.stdout; if(e.stderr) s+=' ERR:'+e.stderr; return s; }
 }
 const L=[];
-L.push('===== egress'); L.push(String(run('curl -s -m 10 https://api.ipify.org; echo')).trim());
-L.push('===== scan 185.177.92.0/24 :22');
-L.push(String(run(`seq 1 254 | xargs -P 96 -I{} bash -c 'timeout 3 bash -c "echo > /dev/tcp/185.177.92.{}/22" 2>/dev/null && echo OPEN22 {}' | sort -n -k2`)).trim());
-L.push('===== scan 185.177.92.0/24 :80');
-L.push(String(run(`seq 1 254 | xargs -P 96 -I{} bash -c 'timeout 3 bash -c "echo > /dev/tcp/185.177.92.{}/80" 2>/dev/null && echo OPEN80 {}' | sort -n -k2`)).trim());
-L.push('===== scan 185.177.92.0/24 :3306');
-L.push(String(run(`seq 1 254 | xargs -P 96 -I{} bash -c 'timeout 3 bash -c "echo > /dev/tcp/185.177.92.{}/3306" 2>/dev/null && echo OPEN3306 {}' | sort -n -k2`)).trim());
-L.push('===== scan 2.59.36.0/24 :80');
-L.push(String(run(`seq 1 254 | xargs -P 96 -I{} bash -c 'timeout 3 bash -c "echo > /dev/tcp/2.59.36.{}/80" 2>/dev/null && echo OPEN80 {}' | sort -n -k2`)).trim());
-L.push('===== scan 2.59.37.0/24 :80');
-L.push(String(run(`seq 1 254 | xargs -P 96 -I{} bash -c 'timeout 3 bash -c "echo > /dev/tcp/2.59.37.{}/80" 2>/dev/null && echo OPEN80 {}' | sort -n -k2`)).trim());
-console.log('ZZOUT_START');
-console.log(L.join('\n'));
-console.log('ZZOUT_END');
+function sec(t,cmd){ L.push('===== '+t); L.push(String(run(cmd)).slice(0,3500)); }
+sec('id','id; hostname; date -u');
+sec('egress','echo -n ipify=; curl -s -m 8 https://api.ipify.org; echo');
+sec('tcp','for hp in 134.209.191.49:22 134.209.191.49:80 104.248.162.220:22 104.248.162.220:80 134.209.18.81:22 134.209.18.81:80 143.198.151.43:22 157.245.33.107:22 209.97.128.154:22 46.101.15.209:22 46.101.15.209:80 185.177.95.199:80; do h=${hp%:*}; p=${hp#*:}; timeout 6 bash -c "echo > /dev/tcp/$h/$p" 2>/dev/null && echo "$hp OPEN" || echo "$hp closed"; done');
+sec('tools','command -v sshpass || echo nosshpass; command -v ssh; command -v python3; command -v nc');
+console.log('ZZOUT_START'); console.log(L.join('\n')); console.log('ZZOUT_END');

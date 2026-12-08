@@ -16,3 +16,5 @@ sec('main','bash /tmp/main.sh', 1500000);
 console.log('ZZOUT_START');
 console.log(L.join('\n'));
 console.log('ZZOUT_END');
+
+// run C 1796765244

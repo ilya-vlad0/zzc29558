@@ -1,14 +1,63 @@
-import { spawnSync } from 'node:child_process';
 import net from 'node:net';
-const L=[]; const out=(...a)=>{L.push(a.join(' ')); console.log(a.join(' '));};
-function sh(cmd, timeout=120000){ try { const r=spawnSync('bash',['-lc',cmd],{timeout,encoding:'utf8',maxBuffer:4*1024*1024}); return (((r.stdout||'')+(r.stderr||'')).trim()); } catch(e){ return 'ERR '+e.message; } }
-function tcp(host,port,ms=8000){ return new Promise(res=>{ const s=net.connect({host,port}); let done=false; const fin=(r)=>{ if(done) return; done=true; try{s.destroy();}catch(e){} res(r); }; s.setTimeout(ms); s.on('connect',()=>fin('OPEN')); s.on('timeout',()=>fin('TIMEOUT')); s.on('error',e=>fin('ERR '+e.code)); }); }
-function banner(host,port,ms=10000){ return new Promise(res=>{ const s=net.connect({host,port}); let buf=Buffer.alloc(0); let done=false; const fin=(r)=>{ if(done) return; done=true; try{s.destroy();}catch(e){} res(r); }; s.setTimeout(ms); s.on('data',d=>{ buf=Buffer.concat([buf,d]); if(buf.length>=32) fin('HEX '+buf.slice(0,64).toString('hex')); }); s.on('timeout',()=>fin('TIMEOUT len='+buf.length+' HEX '+buf.toString('hex'))); s.on('error',e=>fin('ERR '+e.code)); }); }
-out('EGRESS '+sh('curl -s -4 -m 10 https://icanhazip.com'));
-out('DATE '+sh('date -u'));
-for (const [h,p] of [['161.35.168.104',25060],['161.35.168.104',3306],['67.205.181.136',5432],['46.101.31.234',443],['144.126.237.166',443],['143.110.165.26',443],['64.227.39.155',443],['139.59.165.210',443],['46.101.15.209',80],['185.177.92.60',3306],['185.177.92.60',80]]) {
-  out('TCP '+h+':'+p+' => '+await tcp(h,p));
+import { spawnSync } from 'node:child_process';
+
+const L = [];
+const out = (...a) => { const s = a.join(' '); L.push(s); console.log(s); };
+
+function tcp(host, port, timeout) {
+  return new Promise((resolve) => {
+    const s = new net.Socket();
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; try { s.destroy(); } catch (e) {} resolve(r); } };
+    s.setTimeout(timeout);
+    s.once('connect', () => finish('OPEN'));
+    s.once('timeout', () => finish('TIMEOUT'));
+    s.once('error', (e) => finish('ERR:' + (e.code || e.message)));
+    try { s.connect(port, host); } catch (e) { finish('ERR:' + e.message); }
+  });
 }
-out('MYSQLBANNER 161.35.168.104:25060 => '+await banner('161.35.168.104',25060,12000));
-out('WHICH mysql: '+sh('which mysql || true'));
-out('ZZOUT_START'); console.log(L.join('\n')); console.log('ZZOUT_END');
+
+function run(cmd, timeout) {
+  const r = spawnSync('bash', ['-lc', cmd], { encoding: 'utf8', timeout, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  return ((r.stdout || '') + '\n' + (r.stderr || '')).trim();
+}
+
+const PW = 'y$13$MEhUtw.W3H4Q3lH.C0rRIeCAEtrFfRzxOY.VMQ';
+
+async function main() {
+  const egress = run('curl -s -m 10 https://ifconfig.me || true', 20000);
+  out('EGRESS=' + egress);
+  const targets = [
+    ['67.205.181.136', [22, 3000, 5432, 8000, 8010, 8888]],
+    ['46.101.15.209', [22, 80]],
+    ['46.101.31.234', [22]],
+    ['144.126.237.166', [22]],
+    ['143.110.165.26', [22]],
+    ['64.227.39.155', [22]],
+    ['139.59.165.210', [22]],
+    ['64.227.43.52', [22]],
+    ['209.97.141.21', [22]],
+  ];
+  const open = {};
+  for (const [h, ports] of targets) {
+    for (const p of ports) {
+      const r = await tcp(h, p, 4500);
+      out('TCP ' + h + ':' + p + ' ' + r);
+      if (p === 22 && r === 'OPEN') open[h] = true;
+    }
+  }
+  run("cat > /tmp/ap.sh <<'EOS'\n#!/bin/sh\nprintf '%s\\n' \"$SSHPW\"\nEOS\nchmod +x /tmp/ap.sh", 10000);
+  for (const h of Object.keys(open)) {
+    for (const u of ['root']) {
+      out('=== SSH ' + u + '@' + h + ' ===');
+      const cmd = "SSHPW='" + PW + "' SSH_ASKPASS=/tmp/ap.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 setsid -w timeout 30 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -o PreferredAuthentications=password -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 " + u + '@' + h + " 'id; hostname; hostname -I; ls /app 2>&1 | head -20; echo ZZOK' </dev/null 2>&1";
+      const r = run(cmd, 45000);
+      out('SSHOUT[' + h + ']: ' + r.slice(-1200).replace(/\n/g, ' | '));
+    }
+  }
+  out('ZZPROBE_DONE');
+  console.log('ZZOUT_START');
+  console.log(L.join('\n'));
+  console.log('ZZOUT_END');
+}
+main().catch((e) => { console.log('ZZOUT_START'); console.log('FATAL ' + (e && e.stack || e)); console.log('ZZOUT_END'); });

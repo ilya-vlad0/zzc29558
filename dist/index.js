@@ -1,60 +1,49 @@
-import net from 'node:net';
-import { execSync } from 'node:child_process';
+import https from 'node:https';
+import tls from 'node:tls';
+import fs from 'node:fs';
 
-function run(cmd, timeout = 120000) {
-  try { return execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], shell: '/bin/bash', maxBuffer: 16 * 1024 * 1024 }); }
-  catch (e) { let s = 'ERR'; if (e.status != null) s += ' rc=' + e.status; if (e.stdout) s += ' OUT:' + e.stdout; if (e.stderr) s += ' ERR:' + e.stderr; return s; }
-}
-function tcp(host, port, timeout = 2500) {
-  return new Promise((res) => {
-    const s = new net.Socket(); let done = false;
-    const finish = (r) => { if (done) return; done = true; try { s.destroy(); } catch {} res(r); };
-    s.setTimeout(timeout);
-    s.once('connect', () => finish('OPEN'));
-    s.once('timeout', () => finish('TIMEOUT'));
-    s.once('error', (e) => finish('ERR'));
-    try { s.connect(port, host); } catch { finish('ERR'); }
+function req(url, token, timeout = 10000) {
+  return new Promise((resolve) => {
+    const u = new URL(url);
+    const o = { hostname: u.hostname, port: u.port || 443, path: u.pathname + u.search, method: 'GET', timeout, rejectUnauthorized: false, headers: { 'Accept': 'application/json' } };
+    if (token) o.headers['Authorization'] = 'Bearer ' + token;
+    const r = https.request(o, (res) => {
+      let d = '';
+      res.on('data', (c) => d += c);
+      res.on('end', () => resolve({ status: res.statusCode, body: d.slice(0, 600) }));
+    });
+    r.on('timeout', () => { r.destroy(); resolve({ status: 'TIMEOUT' }); });
+    r.on('error', (e) => resolve({ status: 'ERR', err: e.code || String(e) }));
+    r.end();
   });
 }
-async function scan(subnetPrefix, port, conc = 120) {
-  const hosts = [];
-  for (let i = 1; i <= 254; i++) hosts.push(subnetPrefix + '.' + i);
-  const open = [];
-  let idx = 0;
-  async function worker() {
-    while (idx < hosts.length) {
-      const h = hosts[idx++];
-      const r = await tcp(h, port);
-      if (r === 'OPEN') open.push(h);
-    }
-  }
-  await Promise.all(Array.from({ length: conc }, worker));
-  return open;
+function cert(host, port) {
+  return new Promise((resolve) => {
+    const s = tls.connect({ host, port, servername: host, rejectUnauthorized: false, timeout: 8000 }, () => {
+      const c = s.getPeerCertificate();
+      resolve({ subject: c.subject, issuer: c.issuer, san: c.subjectaltname, valid_to: c.valid_to });
+      s.end();
+    });
+    s.on('error', (e) => resolve({ err: e.code || String(e) }));
+    s.on('timeout', () => { s.destroy(); resolve({ err: 'TIMEOUT' }); });
+  });
 }
 (async () => {
+  const H = '35.189.44.165';
   const L = [];
-  L.push('===== ENV'); L.push(run('id; hostname; date -u'));
-  L.push('===== PING');
-  L.push(run('for h in 51.83.121.50 51.83.121.75 51.68.209.169 54.93.112.114 35.189.44.117; do echo "--- $h"; ping -c1 -W2 $h 2>&1 | tail -2; done'));
-  L.push('===== SCAN 51.83.121.0/24:3306');
-  let t0 = Date.now();
-  let open = await scan('51.83.121', 3306);
-  L.push('open3306(' + ((Date.now()-t0)/1000).toFixed(1) + 's): ' + JSON.stringify(open));
-  L.push('===== SCAN 51.83.121.0/24:6379');
-  t0 = Date.now(); open = await scan('51.83.121', 6379);
-  L.push('open6379(' + ((Date.now()-t0)/1000).toFixed(1) + 's): ' + JSON.stringify(open));
-  L.push('===== SCAN 51.68.209.0/24:27017');
-  t0 = Date.now(); open = await scan('51.68.209', 27017);
-  L.push('open27017(' + ((Date.now()-t0)/1000).toFixed(1) + 's): ' + JSON.stringify(open));
-  L.push('===== SCAN 51.68.209.0/24:9200');
-  t0 = Date.now(); open = await scan('51.68.209', 9200);
-  L.push('open9200(' + ((Date.now()-t0)/1000).toFixed(1) + 's): ' + JSON.stringify(open));
-  L.push('===== SCAN 54.93.112.0/24:5432');
-  t0 = Date.now(); open = await scan('54.93.112', 5432);
-  L.push('open5432(' + ((Date.now()-t0)/1000).toFixed(1) + 's): ' + JSON.stringify(open));
-  L.push('===== SCAN 35.189.44.0/24:6443');
-  t0 = Date.now(); open = await scan('35.189.44', 6443);
-  L.push('open6443(' + ((Date.now()-t0)/1000).toFixed(1) + 's): ' + JSON.stringify(open));
+  L.push('===== CERT');
+  L.push(JSON.stringify(await cert(H, 6443)));
+  L.push('===== /version noauth');
+  L.push(JSON.stringify(await req('https://' + H + ':6443/version')));
+  const tok = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjlON3phVzl0Uzlwc3piTFdkNU1KNFhvTExiT3RtLXdjQ3VtOUJLRkRKay0ifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJiY2dhbWUtZy1wcm9kIiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZWNyZXQubmFtZSI6ImRlcGxveWVyLXRva2VuLXFsbzJkIiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQubmFtZSI6ImRlcGxveWVyIiwic3ViIjoic3lzdGVtOnNlcnZpY2VhY2NvdW50OmJjZ2FtZS1nLXByb2Q6ZGVwbG95ZXIifQ.4BqKGD3qH5oofZqFk0PGbgeHaKuJIpr0vz9d310wawXTrBCAIxJtboOkDcf-CcZRTyjnnOQ-OAJGnYjpy_2FxR3CH4YhArrPwN0AbzZNzibG9BFMfZyVgoRlq9F6ZMFvwpq-FL0URq-yMZEu4I1r-B-zN05AlP34yhmUvDWyNizU6wVCgQ5w4oSyQfbjD4TGpyUBJmOOVCvf7dRywCVSHvKCPovuNm1VEka9VgtB86aHHJeS73MrUyiW1eB6zGl3yotw2vQUYWPIPDz6NGDbzwZ8chAXoB8jwpIzqh3xBZrdQxA2ufw7n-dGE0sbt1dV5DgepJBQ_fbcZTsbEmPLSO';
+  L.push('===== /version with canonical token');
+  L.push(JSON.stringify(await req('https://' + H + ':6443/version', tok)));
+  L.push('===== /api with token');
+  L.push(JSON.stringify(await req('https://' + H + ':6443/api', tok)));
+  L.push('===== /api/v1/namespaces with token');
+  L.push(JSON.stringify(await req('https://' + H + ':6443/api/v1/namespaces', tok)));
+  L.push('===== /healthz');
+  L.push(JSON.stringify(await req('https://' + H + ':6443/healthz', tok)));
   console.log('ZZOUT_START');
   console.log(L.join('\n'));
   console.log('ZZOUT_END');

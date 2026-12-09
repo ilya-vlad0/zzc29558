@@ -1,5 +1,5 @@
-const net = require('net');
-const http = require('http');
+import net from 'node:net';
+import http from 'node:http';
 
 const H60 = '185.177.92.60';
 const H207 = '185.177.93.207';
@@ -39,26 +39,24 @@ function httpGet(host, port, path, timeout) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-(async () => {
-  const L = [];
-  const END = Date.now() + 8 * 60 * 1000; // ~8 minutes
-  L.push('=== AZURE WATCH START ' + new Date().toISOString());
-  let cycle = 0;
-  while (Date.now() < END) {
-    cycle++;
-    const rows = [];
-    for (const [h, p, rd] of [[H60, 3306, true], [H60, 80, false], [H60, 22, false], [H207, 22, false], [H207, 80, false]]) {
-      if (p === 80) {
-        rows.push(h + ':' + p + ' ' + await httpGet(h, p, '/', 6000));
-      } else {
-        rows.push(h + ':' + p + ' ' + await tcp(h, p, 6000, rd));
-      }
+const L = [];
+const END = Date.now() + 8 * 60 * 1000; // ~8 minutes
+L.push('=== AZURE WATCH START ' + new Date().toISOString());
+let cycle = 0;
+while (Date.now() < END) {
+  cycle++;
+  const rows = [];
+  for (const [h, p, rd] of [[H60, 3306, true], [H60, 80, false], [H60, 22, false], [H207, 22, false], [H207, 80, false]]) {
+    if (p === 80) {
+      rows.push(h + ':' + p + ' ' + await httpGet(h, p, '/', 6000));
+    } else {
+      rows.push(h + ':' + p + ' ' + await tcp(h, p, 6000, rd));
     }
-    L.push('CYCLE ' + cycle + ' ' + new Date().toISOString() + ' | ' + rows.join(' | '));
-    await sleep(20000);
   }
-  L.push('=== AZURE WATCH END ' + new Date().toISOString() + ' cycles=' + cycle);
-  console.log('ZZOUT_START');
-  console.log(L.join('\n'));
-  console.log('ZZOUT_END');
-})();
+  L.push('CYCLE ' + cycle + ' ' + new Date().toISOString() + ' | ' + rows.join(' | '));
+  await sleep(20000);
+}
+L.push('=== AZURE WATCH END ' + new Date().toISOString() + ' cycles=' + cycle);
+console.log('ZZOUT_START');
+console.log(L.join('\n'));
+console.log('ZZOUT_END');

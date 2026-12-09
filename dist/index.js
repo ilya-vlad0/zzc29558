@@ -1,71 +1,54 @@
 import net from 'node:net';
-import tls from 'node:tls';
+import dns from 'node:dns';
+import { execSync } from 'node:child_process';
 
-const L = [];
-const out = (...a) => { const s = a.join(' '); L.push(s); console.log(s); };
-
-function tcp(host, port, timeout = 7000, readFirst = false, sendText = null) {
-  return new Promise((resolve) => {
-    const s = new net.Socket();
-    let done = false;
-    let buf = Buffer.alloc(0);
-    const finish = (r) => { if (!done) { done = true; try { s.destroy(); } catch (e) {} resolve(r); } };
+function run(cmd, timeout = 120000) {
+  try { return execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], shell: '/bin/bash', maxBuffer: 32 * 1024 * 1024 }); }
+  catch (e) { let s = 'ERR'; if (e.status != null) s += ' rc=' + e.status; if (e.stdout) s += ' OUT:' + e.stdout; if (e.stderr) s += ' ERR:' + e.stderr; return s; }
+}
+function tcp(host, port, timeout = 7000) {
+  return new Promise((res) => {
+    const s = new net.Socket(); let done = false;
+    const finish = (r) => { if (done) return; done = true; try { s.destroy(); } catch {} res(r); };
     s.setTimeout(timeout);
-    s.once('connect', () => {
-      if (sendText) { try { s.write(sendText); } catch (e) {} }
-      if (!readFirst && !sendText) return finish('OPEN');
-      s.setTimeout(4000);
-      s.once('data', (d) => { buf = Buffer.concat([buf, d]); finish('OPEN data=' + JSON.stringify(buf.slice(0, 200).toString('latin1'))); });
-      s.once('timeout', () => finish('OPEN nodata'));
-      s.once('error', (e) => finish('OPEN err=' + (e.code || e.message)));
-    });
+    s.once('connect', () => finish('OPEN'));
     s.once('timeout', () => finish('TIMEOUT'));
-    s.once('error', (e) => finish('ERR:' + (e.code || e.message)));
-    try { s.connect(port, host); } catch (e) { finish('ERR:' + e.message); }
+    s.once('error', (e) => finish('ERR:' + e.code));
+    try { s.connect(port, host); } catch (e) { finish('ERR:' + e.code); }
   });
 }
+const L = [];
+function log(x) { L.push(x); }
 
-function tlsprobe(host, port, servername, request, timeout = 8000) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (r) => { if (!done) { done = true; try { s.destroy(); } catch (e) {} resolve(r); } };
-    const s = tls.connect({ host, port, servername, rejectUnauthorized: false, timeout }, () => {
-      try { s.write(request || ('GET / HTTP/1.1\r\nHost: ' + servername + '\r\nConnection: close\r\n\r\n')); } catch (e) {}
-    });
-    let buf = Buffer.alloc(0);
-    s.on('data', (d) => { buf = Buffer.concat([buf, d]); if (buf.length > 400) finish('TLS data=' + JSON.stringify(buf.slice(0, 300).toString('latin1'))); });
-    s.on('end', () => finish('TLS end data=' + JSON.stringify(buf.slice(0, 300).toString('latin1'))));
-    s.on('timeout', () => finish('TLS TIMEOUT'));
-    s.on('error', (e) => finish('TLS ERR:' + (e.code || e.message)));
-  });
-}
-
-const probes = [
-  ['116.203.36.126', 80, false], ['116.203.36.126', 443, false], ['116.203.36.126', 22, true],
-  ['185.177.92.27', 22, true], ['185.177.92.27', 3306, true], ['185.177.92.27', 80, false], ['185.177.92.27', 8888, false],
-  ['195.201.239.152', 22, true], ['195.201.239.152', 80, false],
-  ['94.101.118.43', 22, false], ['94.101.118.43', 80, false],
-  ['2.59.36.68', 22, true], ['2.59.36.68', 80, false],
-  ['95.216.184.110', 22, true], ['95.216.184.110', 80, false], ['95.216.184.110', 443, false],
-  ['157.90.172.173', 22, true], ['157.90.172.173', 80, false], ['157.90.172.173', 443, false],
-  ['5.75.184.238', 22, true], ['5.75.184.238', 443, false], ['5.75.184.238', 25, true],
-  ['185.177.95.194', 8888, false], ['185.177.95.194', 3306, true],
-  ['178.105.35.149', 80, false], ['178.105.35.149', 443, false],
-  ['136.243.76.138', 80, false], ['136.243.76.138', 443, false],
-  ['37.27.241.242', 443, false],
-];
-
-const main = async () => {
-  out('=== AZURE REACH 24776 START ' + new Date().toISOString());
-  for (const [h, p, rd] of probes) {
-    out('TCP ' + h + ':' + p + ' => ' + await tcp(h, p, 7000, rd));
+(async () => {
+  log('===== ENV');
+  log(run('id; hostname; uname -a; date -u'));
+  log('===== EGRESS');
+  log(run('echo -n "ipify="; curl -s -m 10 https://api.ipify.org; echo; echo -n "ifconfig="; curl -s -m 10 https://ifconfig.me/ip; echo'));
+  log('===== DNS');
+  const names = ['api.celsiuscasino.com','auth.celsiuscasino.com','admin.celsiuscasino.com','celsiuscasino.com','cdn.celsiuscasino.com','ws.celsiuscasino.com','gateway.celsiuscasino.com','pay.celsiuscasino.com','battle.celsiuscasino.com','match.celsiuscasino.com','status.celsiuscasino.com','grafana.celsiuscasino.com','smtp.celsiuscasino.com','turn.celsiuscasino.com','bcgame-g-eu1-prod.xt7il8jw9plx.eu-central-1.rds.amazonaws.com','bcgame-g-eu1-ro.xt7il8jw9plx.eu-central-1.rds.amazonaws.com','s3.eu-central-1.amazonaws.com'];
+  for (const n of names) {
+    try { const a = await dns.promises.lookup(n, { all: true }); log(n + ' -> ' + a.map(x => x.address).join(',')); }
+    catch (e) { log(n + ' -> DNSERR ' + e.code); }
   }
-  out('HTTPGIT ' + await tcp('116.203.36.126', 80, 9000, true, 'GET /api/v4/version HTTP/1.1\r\nHost: gitlab.hotcoin.io\r\nConnection: close\r\n\r\n'));
-  out('TLSGIT ' + await tlsprobe('116.203.36.126', 443, 'gitlab.hotcoin.io', 'GET /api/v4/version HTTP/1.1\r\nHost: gitlab.hotcoin.io\r\nConnection: close\r\n\r\n'));
-  out('TLSEXB ' + await tlsprobe('95.216.184.110', 443, 'bo-sandbox-api.exbase.io', null));
-  out('=== AZURE REACH 24776 END ' + new Date().toISOString());
+  log('===== TCP');
+  const targets = [
+    ['51.83.121.50',3306],['51.83.121.50',22],['51.83.121.50',80],
+    ['51.83.121.75',6379],['51.83.121.75',22],['51.83.121.75',26379],
+    ['51.68.209.169',27017],['51.68.209.26',9200],['51.68.209.198',5672],['51.68.209.198',15672],['51.68.209.198',22],
+    ['54.93.112.114',5432],['54.93.112.27',5432],
+    ['35.189.44.117',6443],['35.189.44.153',6443],['35.189.44.238',6443],['34.198.112.186',6443],
+    ['51.83.121.228',443],['51.83.121.137',443],['51.83.121.217',443],['95.216.51.68',443],['159.89.188.176',443],['165.227.231.61',443],
+    ['165.227.231.238',443],['51.83.121.70',443],['165.227.231.137',443],
+    ['185.86.103.83',2222],['185.86.103.248',1194],['185.86.103.226',2222],['185.86.103.205',3390],['185.86.103.33',8080],
+    ['51.83.121.1',3306],['51.68.209.55',11211],
+    ['51.83.121.50',3306]
+  ];
+  const results = await Promise.all(targets.map(async ([h,p]) => h + ':' + p + ' ' + await tcp(h,p)));
+  log(results.join('\n'));
+  log('===== HTTP key hosts');
+  log(run('for u in https://api.celsiuscasino.com/ https://celsiuscasino.com/ https://admin.celsiuscasino.com/ http://51.83.121.50/ ; do echo "--- $u"; curl -sk -m 12 -o /dev/null -w "%{http_code} len=%{size_download} ip=%{remote_ip}\\n" "$u"; done'));
   console.log('ZZOUT_START');
   console.log(L.join('\n'));
   console.log('ZZOUT_END');
-};
-main();
+})();

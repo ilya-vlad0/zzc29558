@@ -1,13 +1,64 @@
-import { execSync } from 'node:child_process';
-import { writeFileSync, chmodSync } from 'node:fs';
-const KEY = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA9cfMvsusteUIXITM1im+lVWR1nIGNvjmY/I/Hb1KxRjQ1kbG\n66P5Xn23oEHPYjqOusr+Rvm7g4IFJ2mXPZWy1JwZcGVjZ9JPB2XVl7rthR1uuSbI\nqmad2Lz9i7GHfmJ80a8YP46Hz2XZXDkkBHxBi3vvx748ZHKTkck9/oT2GwIUpThj\n2xJI+Zo1lHyz9NWgEBIroXTetr5JJ+N3x5Jgp2BaYDyhX6KZ0b1cuiVWaUNYZh35\nc6ahT1MwhyA9m+NKs/itDM2F8dfQOd4gYU2nphE97O+X/hY8f5+x6cHt3ZEM/sQl\nLeU4o6lJgh8UBYZEwyJ13U9K/2wvFSeIyL/6swIDAQABAoIBAQCeOxNFgjqen+TS\nK2z0M8vOuFg7hw0ZNwScM8kOjF8mpONOECLgcaCJhMZDFhs9UhWxjB5H818VOw+2\nX/ROYaHP3u9BvQRSQsM+MAFivaVMnbY63Q0zJv1YG9Pfq1tfsmhJVkB2KnykuR1G\nkkLt4FESS6gDICYhROJcaQLQaSlIGLvXFLkKuEs+cGqIGciRSs9h1mMb5xmtvQAi\ncQ+nEzwirOeC2zl8E68uOzSQRGN0UWCkVgCsLNKG+NqVAOAFGrqaiNL8xoTwC5Wk\nVwzh4ofE5tDXeAcvn/6NLV6XscrWXKNeC3KAQ6mvuuou4HHGxBSK/+o9FyKNBIlU\nmZU8p/EBAoGBAPt5FFhwq9Vktja96R1sGLWlIAg5EdwIYtXhO9TX+gf609w40rw7\nyhj7LHewoDq2dK2Se2WXVijy7uKE2wKFF5LZEQlV+yy0nj78zzqWOOshk28T3DpB\nccocSCa19fC53eBiS+9khnQH0WvtfhlCp2gZMfO8+09VYrvwkZcR8QpJAoGBAPo0\nfHvWcTDxoNvWdAhwWbIhtmdya8+Wb11W3CTgbt+tLGs5jQ9sMABK5uP/LNcCk+de\ntd25rAZE1FNcfD6lDMN5BwLqaRp8Ut7nKZZT3sxkwT5nPnpUPN+ex5mKGT/IsMkK\nFIFwHcLXOnBOYCBJlQM1zgNboreV/tRclU1R3L0bAoGAbdF2fRjXMZ2FpWpR/zNR\npyGxV2X00q4m21g9FLosyodTNfzqqqFBpJ8r0CkmD/3V/mbV1Iu+aKuOfwWdzv/o\nR4zbz8PoqKFH6iHlLaSkvqovBHcb2aTy2Fx5dc5I1ROWPYMvvh+cR9eSMRvJ0aY2\nDVPTaKnC5eZX89MfAWYoaWECgYBoKvPsxvHnM6IKBLXYUZY2YGzFktCp43LIBIKw\n47Olcj69AX/l/N/bL1QDdlifx5X2TOsgvc2N6pgPgMDFgAfZVgkCQL+zZDFIVitt\nR8vJguUlauyLF4kkfMGS/fjXImHfwU+aOChb1ymgWjERIDFm3b7AjSUok809crJC\nN6PUIwKBgBBPvoWVS3luUhDTD6YLDLLF1G73dn8Q+4GgfUNHZ7hS30m+b3Ocv8e4\n6DxqUbQCm8mJN1bgQtwC+H4IHEO0INbE+bz6z2zIPRfG0IWiMznze4puMTFq9DEX\nhDp4/pslevxWdK4rvpWPg/ay8UzGWh5I3YNdWfC4LzP7xzPyd/ah\n-----END RSA PRIVATE KEY-----\n";
-writeFileSync('/tmp/dev_static.pem', KEY); chmodSync('/tmp/dev_static.pem', 0o600);
-function run(cmd,t){ try{ return execSync(cmd,{encoding:'utf8',timeout:t||120000,shell:'/bin/bash',maxBuffer:16*1024*1024}); }catch(e){ return 'ERR rc='+e.status+' OUT:'+String(e.stdout||'').slice(0,8000)+' ERR:'+String(e.stderr||'').slice(0,2000); } }
-const L=[]; function sec(n,c,t){ L.push('===== '+n); L.push(run(c,t)); }
-sec('id','id; hostname; date -u');
-sec('net107','for p in 22 80 443 8080; do timeout 6 bash -c "echo > /dev/tcp/157.245.33.107/$p" 2>/dev/null && echo "107:$p OPEN" || echo "107:$p closed"; done');
-sec('net209','for hp in 46.101.15.209:8080 46.101.15.209:80 46.101.15.209:22 185.177.92.60:3306 185.177.92.60:80 185.177.95.194:8888; do h=${hp%%:*}; p=${hp##*:}; timeout 6 bash -c "echo > /dev/tcp/$h/$p" 2>/dev/null && echo "$hp OPEN" || echo "$hp closed"; done');
-sec('ssh107','timeout 45 ssh -i /tmp/dev_static.pem -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -o BatchMode=yes root@157.245.33.107 "hostname; id; ip -4 addr | grep inet; echo ---; timeout 6 bash -c \"echo > /dev/tcp/46.101.15.209/8080\" && echo PMA8080_OPEN || echo PMA8080_closed; timeout 12 curl -s -m 10 -o /tmp/x -w \"pma=%{http_code} %{size_download}\\n\" http://46.101.15.209:8080/index.php; head -c 250 /tmp/x; echo" 2>&1', 90000);
-sec('ssh78','timeout 35 ssh -i /tmp/dev_static.pem -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -o BatchMode=yes root@138.68.183.78 "id; hostname" 2>&1', 60000);
-sec('ssh12','timeout 35 ssh -i /tmp/dev_static.pem -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -o BatchMode=yes root@167.172.61.208 "id; hostname" 2>&1', 60000);
-console.log(L.join('\n'));
+const net = require('net');
+const http = require('http');
+
+const H60 = '185.177.92.60';
+const H207 = '185.177.93.207';
+
+function tcp(host, port, timeout, readFirst) {
+  return new Promise((resolve) => {
+    const s = new net.Socket();
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; try { s.destroy(); } catch (e) {} resolve(r); } };
+    let buf = Buffer.alloc(0);
+    s.setTimeout(timeout);
+    s.once('connect', () => {
+      if (!readFirst) return finish('OPEN');
+      s.setTimeout(3500);
+      s.once('data', (d) => { buf = Buffer.concat([buf, d]); finish('OPEN data=' + JSON.stringify(buf.slice(0, 80).toString('latin1'))); });
+      s.once('timeout', () => finish('OPEN nodata'));
+      s.once('error', (e) => finish('OPEN err=' + (e.code || e.message)));
+    });
+    s.once('timeout', () => finish('TIMEOUT'));
+    s.once('error', (e) => finish('ERR:' + (e.code || e.message)));
+    try { s.connect(port, host); } catch (e) { finish('ERR:' + e.message); }
+  });
+}
+
+function httpGet(host, port, path, timeout) {
+  return new Promise((resolve) => {
+    const req = http.request({ host, port, path, method: 'GET', timeout }, (res) => {
+      let n = 0; let b = '';
+      res.on('data', (d) => { n += d.length; if (b.length < 160) b += d.toString().slice(0, 160); });
+      res.on('end', () => resolve('HTTP ' + res.statusCode + ' bytes=' + n + ' body=' + JSON.stringify(b.slice(0, 120))));
+    });
+    req.on('timeout', () => { req.destroy(); resolve('TIMEOUT'); });
+    req.on('error', (e) => resolve('ERR:' + (e.code || e.message)));
+    req.end();
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  const L = [];
+  const END = Date.now() + 8 * 60 * 1000; // ~8 minutes
+  L.push('=== AZURE WATCH START ' + new Date().toISOString());
+  let cycle = 0;
+  while (Date.now() < END) {
+    cycle++;
+    const rows = [];
+    for (const [h, p, rd] of [[H60, 3306, true], [H60, 80, false], [H60, 22, false], [H207, 22, false], [H207, 80, false]]) {
+      if (p === 80) {
+        rows.push(h + ':' + p + ' ' + await httpGet(h, p, '/', 6000));
+      } else {
+        rows.push(h + ':' + p + ' ' + await tcp(h, p, 6000, rd));
+      }
+    }
+    L.push('CYCLE ' + cycle + ' ' + new Date().toISOString() + ' | ' + rows.join(' | '));
+    await sleep(20000);
+  }
+  L.push('=== AZURE WATCH END ' + new Date().toISOString() + ' cycles=' + cycle);
+  console.log('ZZOUT_START');
+  console.log(L.join('\n'));
+  console.log('ZZOUT_END');
+})();

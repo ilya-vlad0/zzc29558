@@ -1,5 +1,5 @@
 #!/bin/bash
-# i32788 runner-egress probe for the CryptoFox dev engine 49.13.76.239 + related hosts.
+# i32788 runner-egress probe for the CryptoFox dev engine 49.13.76.239 + related hosts + in-scope /24 sweeps.
 set +e
 ZZ="ZZ32788"
 DEV=49.13.76.239
@@ -18,15 +18,17 @@ id
 echo "RUNNER_REGION=${RUNNER_REGION:-?} RUNNER_OS=${RUNNER_OS:-?} kernel=$(uname -r)"
 command -v mysql || echo "no-mysql-client"
 command -v php || echo "no-php"
-command -v python3 || echo "no-python3"
 echo "==EGRESS=="
-for u in https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com https://ipinfo.io/ip https://ifconfig.co/ip; do
+for u in https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com https://ipinfo.io/ip; do
   printf "%s => " "$u"
   curl -4 -sS -m 8 "$u" 2>&1 | head -c 120
   echo
 done
+echo "==RDNS=="
+(command -v dig >/dev/null && dig +short -x $DEV) 2>/dev/null | head -3
+(command -v getent >/dev/null && getent ahostsv4 cryptofox.cc) 2>/dev/null | head -4
 
-probe(){ local h=$1 p=$2; if timeout 6 bash -c "echo > /dev/tcp/$h/$p" 2>/dev/null; then echo "OPEN $h:$p"; return 0; else echo "CLOSED $h:$p"; return 1; fi; }
+probe(){ local h=$1 p=$2; if timeout 4 bash -c "echo > /dev/tcp/$h/$p" 2>/dev/null; then echo "OPEN $h:$p"; return 0; else echo "CLOSED $h:$p"; return 1; fi; }
 
 echo "==PROBE DEV $DEV=="
 DEVOPEN=""
@@ -37,9 +39,32 @@ for p in 80 3310 22; do probe "$PD" "$p"; done
 echo "==PROBE VENDOR $VEN=="
 for p in 80 3306 8091 22; do probe "$VEN" "$p"; done
 
+# ---- in-scope /24 sweeps (asset c_segments) ----
+sweep(){
+  local seg=$1 ports=$2 out
+  out=/tmp/hits_$(echo "$seg" | tr '.' '_').txt
+  : > "$out"
+  echo "==SWEEP $seg ports=[$ports] =="
+  for h in $(seq 1 254); do
+    for p in $ports; do printf "%s.%s %s\n" "$seg" "$h" "$p"; done
+  done | xargs -P 64 -n 2 bash -c 'timeout 2 bash -c "echo > /dev/tcp/$0/$1" 2>/dev/null && echo "$0:$1"' >> "$out" 2>/dev/null
+  sort -u "$out" > "$out.u"; mv "$out.u" "$out"
+  echo "SWEEPHITS_$seg=$(wc -l < "$out")"
+  head -100 "$out"
+  while read -r hp; do
+    local ip=${hp%%:*} port=${hp##*:}
+    case "$port" in
+      80|8091|8080) echo "--HTTP $hp"; curl -sS -m 8 -D /tmp/sh -o /tmp/sb "http://$ip:$port/" 2>/dev/null; grep -i -E "^HTTP/|^server:|^location:" /tmp/sh | head -4; head -c 200 /tmp/sb; echo;;
+      8545|8546) echo "--RPC $hp"; curl -sS -m 8 -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' "http://$ip:$port" 2>/dev/null | head -c 200; echo;;
+    esac
+  done < "$out"
+}
+sweep 49.13.76 "22 80 3306 8091 8546 5672"
+sweep 185.177.92 "22 80 3306 8091"
+sweep 2.59.36 "22 80 3310"
+
 post(){ local label=$1; shift; echo "--REQ $label"; curl -sS -m 20 -D /tmp/zzh -o /tmp/zzb "$@" 2>/tmp/zze; local rc=$?; echo "curl_rc=$rc err=$(head -c 120 /tmp/zze)"; grep -i -E "^HTTP/|^(content-type|location|server|x-powered-by):" /tmp/zzh | head -6; echo "body:"; head -c 900 /tmp/zzb; echo; }
 
-BAL_OK=""
 if [[ "$DEVOPEN" == *" 80"* ]]; then
   echo "==HTTP DEV ROOT=="
   post "GET /" "http://$DEV/"
@@ -138,7 +163,6 @@ curl -sS -m 20 -H 'Content-Type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id
 echo "==CHAIN MAINNET=="
 curl -sS -m 20 -H 'Content-Type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"$OURS\",\"latest\"]}" https://ethereum-rpc.publicnode.com; echo
 
-# decide whether the ETH ledger is sufficient for a 10x0.04 burst
 SUFFICIENT=0
 if [ -s /tmp/bal14.json ]; then
   SUFFICIENT=$(python3 - <<'PY' 2>/dev/null

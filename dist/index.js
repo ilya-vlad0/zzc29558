@@ -74,10 +74,13 @@ try {
   }
   log('CHROME', chrome);
   if (chrome) {
-    const p = spawn(chrome, ['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=9222','--remote-allow-origins=*','--user-data-dir=/tmp/cdpprof','--window-size=1366,900','about:blank'], {detached:true, stdio:'ignore'});
+    const fd = (await import('node:fs')).openSync('/tmp/chrome.log','w');
+    const p = spawn(chrome, ['--headless=new','--no-sandbox','--no-first-run','--no-default-browser-check','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=9222','--remote-allow-origins=*','--user-data-dir=/tmp/cdpprof','--window-size=1366,900','about:blank'], {detached:true, stdio:['ignore',fd,fd]});
     p.unref();
-    await sleep(4000);
-    log('VER', sh('curl -s -m 5 http://127.0.0.1:9222/json/version').slice(0,200));
+    let VER='';
+    for (let i=0;i<12;i++){ await sleep(2000); VER = sh('curl -s -m 5 http://127.0.0.1:9222/json/version'); if(!VER.startsWith('ERR')) break; }
+    log('VER', VER.slice(0,300));
+    if (VER.startsWith('ERR')) log('CHROME_LOG', sh('cat /tmp/chrome.log | head -40'));
     await tryHost('app.pspway.com', 150000);
     await tryHost('app.cryptogate.online', 120000);
   }

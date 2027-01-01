@@ -1,0 +1,36 @@
+ZZSCAN_START targets=31 conc=800 timeout=2500
+RES {"name":"console_edge_104.21.78.46_8443","phase":"tcp","host":"104.21.78.46","port":8443,"ok":true,"tag":"open","ms":8,"err":null}
+RES {"name":"console_edge_172.67.216.148_8443","phase":"tcp","host":"172.67.216.148","port":8443,"ok":true,"tag":"open","ms":9,"err":null}
+RES {"name":"console_8443","phase":"tcp","host":"admin.ezbluff.com","port":8443,"ok":false,"tag":"err:ENOTFOUND","ms":47,"err":"getaddrinfo ENOTFOUND admin.ezbluff.com"}
+RES {"name":"console_443","phase":"tcp","host":"admin.ezbluff.com","port":443,"ok":false,"tag":"err:ENOTFOUND","ms":43,"err":"getaddrinfo ENOTFOUND admin.ezbluff.com"}
+RES {"name":"clickhouse_8123","phase":"tcp","host":"clickhouse.bcg.internal","port":8123,"ok":false,"tag":"err:ENOTFOUND","ms":150,"err":"getaddrinfo ENOTFOUND clickhouse.bcg.internal"}
+RES {"name":"clickhouse_8087","phase":"tcp","host":"clickhouse.bcg.internal","port":8087,"ok":false,"tag":"err:ENOTFOUND","ms":150,"err":"getaddrinfo ENOTFOUND clickhouse.bcg.internal"}
+RES {"name":"clickhouse_9000","phase":"tcp","host":"clickhouse.bcg.internal","port":9000,"ok":false,"tag":"err:ENOTFOUND","ms":192,"err":"getaddrinfo ENOTFOUND clickhouse.bcg.internal"}
+RES {"name":"kube_35.189.151.181_6443","phase":"tcp","host":"35.189.151.181","port":6443,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"kube_35.189.14.8_6443","phase":"tcp","host":"35.189.14.8","port":6443,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"kube_34.198.116.66_6443","phase":"tcp","host":"34.198.116.66","port":6443,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"pgrep_54.93.133.106_5432","phase":"tcp","host":"54.93.133.106","port":5432,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"mysql_51.83.252.154_3306","phase":"tcp","host":"51.83.252.154","port":3306,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"mongo_51.68.243.242_27017","phase":"tcp","host":"51.68.243.242","port":27017,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"redis_51.83.184.197_6379","phase":"tcp","host":"51.83.184.197","port":6379,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"redis_51.83.174.251_26379","phase":"tcp","host":"51.83.174.251","port":26379,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"redis_51.83.174.251_6379","phase":"tcp","host":"51.83.174.251","port":6379,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"redis_51.83.184.197_26379","phase":"tcp","host":"51.83.184.197","port":26379,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"cashier_138.201.188.169_8096","phase":"tcp","host":"138.201.188.169","port":8096,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"cashier_5.9.207.217_8096","phase":"tcp","host":"5.9.207.217","port":8096,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"cashier_78.46.247.23_8096","phase":"tcp","host":"78.46.247.23","port":8096,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"bastion_185.86.98.56_2222","phase":"tcp","host":"185.86.98.56","port":2222,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"vpn_185.86.129.112_1194","phase":"tcp","host":"185.86.129.112","port":1194,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"vpn_185.86.129.112_443","phase":"tcp","host":"185.86.129.112","port":443,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"rdp_185.86.40.110_3390","phase":"tcp","host":"185.86.40.110","port":3390,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"legacy_185.86.170.175_8080","phase":"tcp","host":"185.86.170.175","port":8080,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"legacy_185.86.170.175_443","phase":"tcp","host":"185.86.170.175","port":443,"ok":false,"tag":"timeout","ms":2503,"err":null}
+RES {"name":"legacy_185.86.170.175_8443","phase":"tcp","host":"185.86.170.175","port":8443,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"kube_35.189.201.185_6443","phase":"tcp","host":"35.189.201.185","port":6443,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"kube_35.189.96.42_6443","phase":"tcp","host":"35.189.96.42","port":6443,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"kube_35.189.4.98_6443","phase":"tcp","host":"35.189.4.98","port":6443,"ok":false,"tag":"timeout","ms":2502,"err":null}
+RES {"name":"kube_34.198.26.62_6443","phase":"tcp","host":"34.198.26.62","port":6443,"ok":false,"tag":"timeout","ms":2502,"err":null}
+ZZTCP_DONE open=2 elapsed=3s openlist=["console_edge_104.21.78.46_8443 104.21.78.46:8443","console_edge_172.67.216.148_8443 172.67.216.148:8443"]
+RES {"name":"console_edge_172.67.216.148_8443","probe":"tls_http","path":"/","unauthorized":false,"r":{"tag":"end","err":null,"bytes":436,"text":"HTTP/1.1 530 <none>\r\nDate: Fri, 01 Jan 2027 17:00:16 GMT\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: 17\r\nConnection: close\r\nCache-Control: private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0\r\nExpires: Thu, 01 Jan 1970 00:00:01 GMT\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: SAMEORIGIN\r\nServer: cloudflare\r\nCF-RAY: a733144a3ee00712-SEA\r\nalt-svc: h3=\":8443\"; ma=86400\r\n\r\nerror code: 1016\n","hex":"485454502f312e3120353330203c6e6f6e653e0d0a446174653a204672692c203031204a616e20323032372031373a30303a313620474d540d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d5554462d"}}
+RES {"name":"console_edge_104.21.78.46_8443","probe":"tls_http","path":"/","unauthorized":false,"r":{"tag":"end","err":null,"bytes":436,"text":"HTTP/1.1 530 <none>\r\nDate: Fri, 01 Jan 2027 17:00:16 GMT\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: 17\r\nConnection: close\r\nCache-Control: private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0\r\nExpires: Thu, 01 Jan 1970 00:00:01 GMT\r\nReferrer-Policy: same-origin\r\nX-Frame-Options: SAMEORIGIN\r\nServer: cloudflare\r\nCF-RAY: a733144a3ad1d98e-SEA\r\nalt-svc: h3=\":8443\"; ma=86400\r\n\r\nerror code: 1016\n","hex":"485454502f312e3120353330203c6e6f6e653e0d0a446174653a204672692c203031204a616e20323032372031373a30303a313620474d540d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d5554462d"}}
+ZZSCAN_DONE open=2 probes=2 elapsed=3s
